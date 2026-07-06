@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบทดสอบการต่อสาย LAN (T568B)</title>
+    <style>
+        body { 
+            margin: 0; 
+            background: #1a1a2e; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            color: #fff;
+            user-select: none;
+        }
+
+        /* 1. หน้าแรก: ฟอร์มกรอกข้อมูล */
+        #loginScreen {
+            background: #162447;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            text-align: center;
+            width: 350px;
+        }
+        #loginScreen h2 { margin-bottom: 25px; color: #e43f5a; }
+        .input-group { margin-bottom: 20px; text-align: left; }
+        .input-group label { display: block; margin-bottom: 8px; font-size: 14px; color: #bbb; }
+        .input-group input {
+            width: 100%; padding: 12px; border: none; border-radius: 8px;
+            background: #1f4068; color: #fff; font-size: 16px; box-sizing: border-box; outline: none;
+        }
+        .input-group input:focus { box-shadow: 0 0 8px #e43f5a; }
+        #startBtn {
+            width: 100%; padding: 14px; border: none; border-radius: 8px;
+            background: #e43f5a; color: white; font-size: 18px; font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        #startBtn:hover { background: #ff4757; transform: translateY(-2px); }
+        #errorMessage { color: #ff4757; font-size: 14px; margin-top: 10px; display: none; }
+
+        /* 2. หน้าจอเกม */
+        #gameScreen {
+            display: none; 
+            text-align: center;
+            background: #162447;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 650px;
+        }
+        #studentInfo { font-size: 20px; margin-bottom: 15px; color: #ffff00; font-weight: bold; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 5px; }
+        
+        /* จำลองหัว RJ45 */
+        #rj45-housing {
+            background: rgba(255, 255, 255, 0.1);
+            border: 3px solid #4eed50;
+            border-radius: 10px;
+            width: 480px;
+            height: 180px;
+            margin: 20px auto;
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            padding: 10px;
+            position: relative;
+            transition: border-color 0.3s;
+        }
+        #rj45-housing::after {
+            content: "หัว RJ45 (ด้านสัมผัสทองเหลืองหงายขึ้น)";
+            position: absolute;
+            top: 10px;
+            font-size: 14px;
+            color: #888;
+        }
+
+        /* ช่องใส่สายไฟในหัว RJ45 */
+        .slot {
+            width: 45px;
+            height: 120px;
+            background: #1a1a2e;
+            border-radius: 5px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            color: #aaa;
+            padding-bottom: 5px;
+            box-sizing: border-box;
+            border: 1px dashed #555;
+            position: relative;
+        }
+
+        /* เอฟเฟกต์กะพริบสีแดงเมื่อช่องนั้นต่อผิด */
+        @keyframes blink-red {
+            0% { border: 3px solid #ff4757; box-shadow: 0 0 15px #ff4757; }
+            50% { border: 3px solid #1a1a2e; box-shadow: none; }
+            100% { border: 3px solid #ff4757; box-shadow: 0 0 15px #ff4757; }
+        }
+        .slot.wrong-pin {
+            animation: blink-red 0.8s infinite;
+            color: #ff4757 !important;
+            font-size: 20px !important;
+        }
+
+        /* โซนเลือกสายไฟด้านล่าง */
+        #wire-area-wrapper {
+            position: relative;
+            margin-top: 30px;
+        }
+        #wire-pool {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            background: #1f4068;
+            padding: 15px;
+            border-radius: 10px;
+        }
+        .wire-choice {
+            width: 50px;
+            height: 80px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .wire-choice:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 12px rgba(255,255,255,0.2);
+        }
+
+        /* สีของสายไฟแต่ละแบบ */
+        .w-orange-white { background: linear-gradient(90deg, #fff 40%, #ff9f43 40%, #ff9f43 60%, #fff 60%); border: 1px solid #fff; }
+        .w-orange { background: #ff9f43; }
+        .w-green-white { background: linear-gradient(90deg, #fff 40%, #1dd1a1 40%, #1dd1a1 60%, #fff 60%); border: 1px solid #fff; }
+        .w-blue { background: #54a0ff; }
+        .w-blue-white { background: linear-gradient(90deg, #fff 40%, #54a0ff 40%, #54a0ff 60%, #fff 60%); border: 1px solid #fff; }
+        .w-green { background: #1dd1a1; }
+        .w-brown-white { background: linear-gradient(90deg, #fff 40%, #875c36 40%, #875c36 60%, #fff 60%); border: 1px solid #fff; }
+        .w-brown { background: #875c36; }
+
+        #gameStatus {
+            font-size: 22px;
+            font-weight: bold;
+            margin-top: 15px;
+            min-height: 30px;
+        }
+
+        /* ม่านแดงล็อกเฉพาะโซนเลือกสายไฟด้านล่าง */
+        #fail-pool-overlay {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(228, 63, 90, 0.85);
+            border-radius: 10px;
+            z-index: 10;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loginScreen">
+        <h2>ลงทะเบียนเข้าทดสอบ</h2>
+        <div class="input-group">
+            <label for="fullName">ชื่อ-นามสกุลจริง</label>
+            <input type="text" id="fullName" placeholder="นายสมชาย ใจดี">
+        </div>
+        <div class="input-group">
+            <label for="studentId">รหัสนักศึกษา</label>
+            <input type="text" id="studentId" placeholder="69XXXXXXXX-X">
+        </div>
+        <button id="startBtn">เริ่มทดสอบการต่อสาย</button>
+        <p id="errorMessage">กรุณากรอกข้อมูลให้ครบถ้วนก่อนเข้าเกม!</p>
+    </div>
+
+    <div id="gameScreen">
+        <div id="studentInfo">ผู้ทดสอบ: <span id="displayInfo"></span></div>
+        <p>ภารกิจ: คลิกเลือกสีสายไฟด้านล่าง เรียงลำดับเข้าหัว LAN (T568B) จากซ้ายไปขวาให้ถูกต้อง!</p>
+        
+        <div id="rj45-housing">
+            <div class="slot" id="slot0">1</div>
+            <div class="slot" id="slot1">2</div>
+            <div class="slot" id="slot2">3</div>
+            <div class="slot" id="slot3">4</div>
+            <div class="slot" id="slot4">5</div>
+            <div class="slot" id="slot5">6</div>
+            <div class="slot" id="slot6">7</div>
+            <div class="slot" id="slot7">8</div>
+        </div>
+
+        <div id="gameStatus" style="color: #ff9f43;">คัดเลือกสายเส้นที่ 1...</div>
+
+        <div id="wire-area-wrapper">
+            <div id="fail-pool-overlay">❌ บล็อกการทำงาน: กดผิดลำดับ สอบตก!</div>
+            
+            <div id="wire-pool">
+                <div class="wire-choice w-orange" onclick="selectWire('orange')"></div>
+                <div class="wire-choice w-green-white" onclick="selectWire('green-white')"></div>
+                <div class="wire-choice w-orange-white" onclick="selectWire('orange-white')"></div>
+                <div class="wire-choice w-blue" onclick="selectWire('blue')"></div>
+                <div class="wire-choice w-brown" onclick="selectWire('brown')"></div>
+                <div class="wire-choice w-blue-white" onclick="selectWire('blue-white')"></div>
+                <div class="wire-choice w-brown-white" onclick="selectWire('brown-white')"></div>
+                <div class="wire-choice w-green" onclick="selectWire('green')"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ระบบสลับหน้าจอ
+        const loginScreen = document.getElementById("loginScreen");
+        const gameScreen = document.getElementById("gameScreen");
+        const fullNameInput = document.getElementById("fullName");
+        const studentIdInput = document.getElementById("studentId");
+        const startBtn = document.getElementById("startBtn");
+        const errorMessage = document.getElementById("errorMessage");
+        const displayInfo = document.getElementById("displayInfo");
+        const gameStatus = document.getElementById("gameStatus");
+        const failPoolOverlay = document.getElementById("fail-pool-overlay");
+        const rj45Housing = document.getElementById("rj45-housing");
+
+        startBtn.addEventListener("click", () => {
+            const name = fullNameInput.value.trim();
+            const id = studentIdInput.value.trim();
+            if (name === "" || id === "") {
+                errorMessage.style.display = "block";
+            } else {
+                errorMessage.style.display = "none";
+                displayInfo.innerText = `${name} (${id})`;
+                loginScreen.style.display = "none";
+                gameScreen.style.display = "block";
+            }
+        });
+
+        // ลำดับที่ถูกต้องของ T568B
+        const correctOrder = [
+            "orange-white", // 1
+            "orange",       // 2
+            "green-white",  // 3
+            "blue",         // 4
+            "blue-white",   // 5
+            "green",        // 6
+            "brown-white",  // 7
+            "brown"         // 8
+        ];
+
+        let currentStep = 0; 
+        let isGameOver = false;
+
+        function selectWire(color) {
+            if (currentStep >= 8 || isGameOver) return; 
+
+            const currentSlot = document.getElementById(`slot${currentStep}`);
+
+            if (color === correctOrder[currentStep]) {
+                // กรณีต่อ "ถูก"
+                currentSlot.className = `slot w-${color}`; 
+                currentSlot.style.border = "none";
+                
+                currentStep++; 
+
+                if (currentStep === 8) {
+                    gameStatus.innerText = "🎉 ผ่านการทดสอบ! ต่อสายถูกต้องตามมาตรฐาน";
+                    gameStatus.style.color = "#4eed50";
+                    rj45Housing.style.borderColor = "#4eed50";
+                } else {
+                    gameStatus.innerText = `ถูกต้อง! คัดเลือกสายเส้นที่ ${currentStep + 1}...`;
+                    gameStatus.style.color = "#4eed50";
+                }
+            } else {
+                // กรณีต่อ "ผิด"
+                isGameOver = true;
+                
+                // 1. ค้างสีเส้นที่นักศึกษาเลือกผิดไว้ในช่องนั้นเลย
+                currentSlot.className = `slot w-${color} wrong-pin`; 
+                // 2. เปลี่ยนตัวเลขพินเป็นเครื่องหมาย X สีแดงกะพริบ
+                currentSlot.innerText = "X"; 
+                
+                // 3. ปรับสถานะแจ้งเตือนหลัก
+                gameStatus.innerText = `❌ สอบตก! ผิดที่พินช่องที่ ${currentStep + 1} (ลำดับจริงต้องเป็นสายสีอื่น)`;
+                gameStatus.style.color = "#ff4757";
+                rj45Housing.style.borderColor = "#ff4757";
+                
+                // 4. บล็อกแผงเลือกสายไฟด้านล่าง ไม่ให้จิ้มแก้ตัวได้อีก
+                failPoolOverlay.style.display = "flex";
+            }
+        }
+    </script>
+</body>
+</html>
